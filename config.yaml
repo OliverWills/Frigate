@@ -1,8 +1,12 @@
 mqtt:
-  enabled: false
+  enabled: true
   host: 192.168.1.173
 detect:
   enabled: true
+  fps: 5
+  max_disappeared: 150
+  stationary:
+    interval: 5
 motion:
   enabled: true
 record:
@@ -14,100 +18,149 @@ birdseye:
 objects:
   track:
     - person
+  filters:
+    person:
+      min_area: 8000
+      min_ratio: 0.30
+      threshold: 0.6
 audio:
   enabled: true
   listen:
     - crying
-ffmpeg:
-  hwaccel_args: preset-vaapi
-# -hwaccel vaapi -c:v h264_qsv -hwaccel_device /dev/dri/renderD128 -hwaccel_output_format yuv420p 
 
-go2rtc:
-  streams:
-    teddy:
-      - rtsp://oliverwills:August2008@192.168.1.33:554/stream1
-      - ffmpeg:teddy#audio=aac
-    frankie:
-      - rtsp://oliverwills:August2008@192.168.1.14:554/stream1
-      - ffmpeg:frankie#audio=aac
-    webrtc:
-      candidates:
-        #- 127.0.0.1:8555
-        - 192.168.1.110:8555
-        #- stun:8555
+logger:
+  default: info
+  logs:
+    frigate.record.maintainer: debug
 
 cameras:
   frankie:
+    enabled: true
     ffmpeg:
-      output_args:
-        record: preset-record-generic-audio-copy
       inputs:
         - path: rtsp://127.0.0.1:8554/frankie
           input_args: preset-rtsp-restream
           roles:
+            - detect
             - record
             - audio
-            - detect
-    onvif:
-      host: 192.168.1.14
-      port: 2020
-      user: oliverwills
-      password: !password
+    detect:
+      width: 1280
+      height: 720
+    live:
+      streams:
+        Stream 1: frankie
+
     motion:
-      mask: 0.366,0.051,0.001,0.051,0,0,0.366,-0.002
+      threshold: 50
+      contour_area: 20
+      improve_contrast: true
+    zones:
+      bed:
+        coordinates: 0.174,0.347,0.241,0.922,0.859,0.659,0.743,0.108
+        inertia: 3
+        loitering_time: 0
+        objects: person
+    review:
+      alerts:
+        required_zones: bed
+      detections:
+        required_zones: bed
   teddy:
+    enabled: true
     ffmpeg:
-      output_args:
-        record: preset-record-generic-audio-copy
+      # output_args:
+      #   record: preset-record-generic-audio-copy
       inputs:
         - path: rtsp://127.0.0.1:8554/teddy
           input_args: preset-rtsp-restream
           roles:
+            - detect
             - record
             - audio
-            - detect
     onvif:
-      host: 192.168.1.33
+      host: 192.168.1.14
       port: 2020
       user: oliverwills
-      password: !password
-## use these settings for cpu
-# detectors:
-#  ov:
-#    type: openvino
-#    device: CPU
-#model:
-#  width: 300
-#  height: 300
-#  input_tensor: nhwc
-#  input_pixel_format: bgr
-#  labelmap_path: /openvino-model/coco_91cl_bkgr.txt
-#  path: /openvino-model/FP16/ssdlite_mobilenet_v2.xml
-
+      password: August2008
+    detect:
+      width: 1280
+      height: 720
+    live:
+      streams:
+        Stream 1: teddy
     motion:
-      mask: 0.088,0.605,0.203,0.57,0.286,1,0.157,1
+      threshold: 50
+      contour_area: 20
+      improve_contrast: true
+ffmpeg:
+  hwaccel_args: preset-jetson-h264
+
 detectors:
-  cpu:
-    type: cpu
-    num_threads: 3
+  #  tensorrt:
+  #    type: tensorrt
+  #    device: 0 #This is the default, select the first GPU
+  onnx:
+    type: onnx
 
-# model:
-#   path: "/custom_model.tflite"
+model:
+  path: /config/model_cache/yolov9s.onnx
+  model_type: yolo-generic
+  input_tensor: nchw
+  input_pixel_format: rgb
+  input_dtype: float
+  width: 320 # MUST match the chosen model i.e yolov7-320 -> 320, yolov4-416 -> 416
+  height: 320 # MUST match the chosen model i.e yolov7-320 -> 320 yolov4-416 -> 416
+  labelmap_path: /labelmap/coco-80.txt
 
-## use these settings for coral
+
 # detectors:
-  # coral:
-  #   type: edgetpu
-  #   device: pci
+#   onnx:
+#     type: onnx
+
 # model:
-    # width: 320
-  # height: 320
-  # input_pixel_format: rgb
-  # labelmap_path: /labelmap.txt
-  # path: /edgetpu_model.tflite
-  # path: "/cpu_model.tflite"
+#   model_type: yolo-generic
+#   width: 320 # <--- should match the imgsize set during model export
+#   height: 320 # <--- should match the imgsize set during model export
+#   input_tensor: nchw
+#   input_dtype: float
+#   path: /config/model_cache/yolov7-s-320.onnx
+#   labelmap_path: /labelmap/coco-80.txt
 
-# environment_vars:
-#   LIBVA_DRIVER_NAME: iHD
 
-version: 0.15-1
+version: 0.17-0
+go2rtc:
+  streams:
+    frankie:
+      - ffmpeg:rtsp://oliverwills:August2008@192.168.1.33:554:554/stream1
+      - ffmpeg:frankie#audio=aac
+
+    teddy:
+      - ffmpeg:rtsp://oliverwills:August2008@192.168.1.14:554/stream1
+      - ffmpeg:teddy#audio=aac
+    webrtc:
+      candidates:
+        - 192.168.1.78:8555
+classification:
+  custom:
+    Bedroom:
+      enabled: true
+      name: Bedroom
+      threshold: 0.8
+      object_config:
+        objects:
+          - person
+        classification_type: sub_label
+    Frankie:
+      enabled: true
+      name: Frankie
+      threshold: 0.8
+      state_config:
+        cameras:
+          frankie:
+            crop:
+              - 0.20196390441619352
+              - 0.1582417597120423
+              - 0.5746792772617583
+              - 0.8208468669930464
+        motion: true
