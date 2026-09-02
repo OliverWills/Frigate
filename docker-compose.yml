@@ -1,0 +1,22 @@
+services:
+    frigate:
+          privileged: true
+          environment:
+            #            - YOLO_MODELS=yolov7-320,yolov9s,yolov9-t-320
+            - USE_FP16=true
+          shm_size: "178mb"
+          container_name: frigate
+          restart: always
+          runtime: nvidia 
+            #devices:                                                  #      #- /dev/video0:/dev/video0      
+          volumes:            
+            - /home/jetson/frigate/config:/config
+            - /home/jetson/frigate/storage:/media/frigate
+            - type: tmpfs # Optional: 1GB of memory, reduces SSD/SD Card wear
+              target: /tmp/cache
+              tmpfs:
+                size: 1000000000
+          ports:
+            - "5000:5000"
+            - "8554:8554"
+          image: ghcr.io/blakeblackshear/frigate:stable-tensorrt-jp6
